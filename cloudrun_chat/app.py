@@ -162,6 +162,8 @@ def choose_intent(prompt):
             "line",
             "price",
             "best number",
+            "line shopping",
+            "shop lines",
             "moneyline",
             "money line",
             "spread",
