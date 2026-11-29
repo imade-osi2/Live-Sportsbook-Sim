@@ -108,7 +108,7 @@ def choose_intent(prompt):
 
     if any(term in text for term in ["kpi", "summary", "overview", "platform"]):
         return "platform_kpis"
-    if any(term in text for term in ["clv", "closing", "beat close", "beat-close"]):
+    if any(term in text for term in ["clv", "closing", "beat close", "beat-close", "beat the close"]):
         return "clv_summary"
     if any(
         term in text
