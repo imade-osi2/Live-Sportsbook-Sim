@@ -1,36 +1,35 @@
 {{ config(
-    materialized='table',
+    materialized='incremental',
     partition_by={"field": "game_date", "data_type": "date"},
-    cluster_by=["event_id", "bookmaker_title", "market_key", "confidence_tier"]
+    cluster_by=["event_id", "bookmaker_title", "market_key", "confidence_tier"],
+    unique_key='suggestion_id',
+    incremental_strategy='merge',
+    on_schema_change='append_new_columns'
 ) }}
 
 with market_prices as (
     select
-        event_id,
-        game_date,
-        commence_time_et,
-        matchup,
-        game_state,
-        bookmaker_title,
-        market_key,
-        outcome_name,
-        price,
-        point,
-        last_update
+        o.event_id,
+        state.commence_time,
+        o.game_date,
+        o.commence_time_et,
+        o.matchup,
+        state.game_state,
+        o.bookmaker_title,
+        o.market_key,
+        o.outcome_name,
+        o.price,
+        o.point,
+        o.last_update
     from {{ ref('agg_latest_real_odds_by_game') }} o
-    left join (
-        select distinct
-            event_id,
-            matchup,
-            game_state
-        from {{ ref('agg_live_market_board') }}
-    ) b
-        using (event_id, matchup)
+    inner join {{ ref('dim_event_state') }} state
+        using (event_id)
 ),
 
 priced as (
     select
         event_id,
+        commence_time,
         game_date,
         commence_time_et,
         matchup,
@@ -58,25 +57,34 @@ modeled as (
             when market_key = 'spreads' then implied_probability + 0.015
             when market_key = 'totals' then implied_probability + 0.010
             else implied_probability + 0.005
-        end as estimated_fair_probability
+        end as heuristic_estimated_fair_probability
     from priced
 ),
 
 scored as (
     select
         *,
-        estimated_fair_probability - implied_probability as edge,
-        (estimated_fair_probability * 
+        heuristic_estimated_fair_probability - implied_probability as heuristic_edge,
+        (heuristic_estimated_fair_probability *
             case
                 when price > 0 then price / 100.0
                 else 100.0 / abs(price)
             end
-        ) - (1 - estimated_fair_probability) as expected_value
+        ) - (1 - heuristic_estimated_fair_probability) as heuristic_expected_value
     from modeled
 )
 
 select
+    to_hex(md5(concat(
+        cast(event_id as string), '|',
+        bookmaker_title, '|',
+        market_key, '|',
+        outcome_name, '|',
+        coalesce(cast(point as string), 'no_point'), '|',
+        cast(last_update as string)
+    ))) as suggestion_id,
     event_id,
+    commence_time,
     game_date,
     commence_time_et,
     matchup,
@@ -88,22 +96,28 @@ select
     point,
     last_update,
     implied_probability,
-    estimated_fair_probability,
-    edge,
-    expected_value,
+    heuristic_estimated_fair_probability,
+    heuristic_edge,
+    heuristic_expected_value,
+    -- Retained aliases keep existing dashboard fields available during the Looker update.
+    heuristic_estimated_fair_probability as estimated_fair_probability,
+    heuristic_edge as edge,
+    heuristic_expected_value as expected_value,
+    'Heuristic price-adjustment estimate; not a predictive model or betting recommendation'
+        as methodology_label,
     case
-        when edge >= 0.03 and expected_value > 0.05 then 'high'
-        when edge >= 0.015 and expected_value > 0.01 then 'medium'
+        when heuristic_edge >= 0.03 and heuristic_expected_value > 0.05 then 'high'
+        when heuristic_edge >= 0.015 and heuristic_expected_value > 0.01 then 'medium'
         else 'low'
     end as confidence_tier,
     case
-        when market_key = 'h2h' and edge >= 0.03 then 'Underdog or plus-money value versus implied market probability'
-        when market_key = 'spreads' and edge >= 0.015 then 'Spread price shows moderate edge over implied probability'
-        when market_key = 'totals' and edge >= 0.01 then 'Totals market shows smaller but positive estimated edge'
+        when market_key = 'h2h' and heuristic_edge >= 0.03 then 'Heuristic plus-money price signal versus implied market probability'
+        when market_key = 'spreads' and heuristic_edge >= 0.015 then 'Heuristic spread price signal versus implied probability'
+        when market_key = 'totals' and heuristic_edge >= 0.01 then 'Heuristic totals price signal versus implied probability'
         else 'Monitor only, weak edge'
     end as rationale
 from scored
-where expected_value > 0
-  and game_date between current_date("America/New_York")
-                    and date_add(current_date("America/New_York"), interval 1 day)
+where heuristic_expected_value > 0
+  and commence_time >= current_timestamp()
+  and commence_time < timestamp_add(current_timestamp(), interval 7 day)
   and game_state in ('pregame', 'live')

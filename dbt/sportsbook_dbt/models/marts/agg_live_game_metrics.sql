@@ -15,7 +15,14 @@ select
     latest_h2h_price,
     home_score,
     away_score,
-    odds_last_update
+    completed,
+    score_last_update,
+    odds_last_update,
+    case
+        when score_last_update is null then odds_last_update
+        when odds_last_update is null then score_last_update
+        else greatest(score_last_update, odds_last_update)
+    end as data_freshness_timestamp
 from {{ ref('agg_live_market_board') }}
 where
     (

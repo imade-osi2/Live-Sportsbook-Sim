@@ -3,19 +3,20 @@
 with current_market as (
     select *
     from {{ ref('agg_latest_real_odds_by_game') }}
-    where game_date between current_date("America/New_York")
-                        and date_add(current_date("America/New_York"), interval 1 day)
+    where commence_time >= current_timestamp()
+      and commence_time < timestamp_add(current_timestamp(), interval 7 day)
 ),
 
 suggestion_stats as (
     select
         count(*) as total_suggestions,
-        avg(expected_value) as avg_expected_value,
-        avg(edge) as avg_edge,
-        sum(case when confidence_tier = 'high' then 1 else 0 end) as high_confidence_suggestions
-    from {{ ref('fact_bet_suggestions') }}
-    where game_date between current_date("America/New_York")
-                        and date_add(current_date("America/New_York"), interval 1 day)
+        avg(heuristic_expected_value) as avg_heuristic_expected_value,
+        avg(heuristic_edge) as avg_heuristic_edge,
+        sum(case when confidence_tier = 'high' then 1 else 0 end) as high_confidence_suggestions,
+        max(last_update) as suggestions_last_update
+    from {{ ref('agg_suggested_bets_board') }}
+    where commence_time >= current_timestamp()
+      and commence_time < timestamp_add(current_timestamp(), interval 7 day)
 ),
 
 evaluation_stats as (
@@ -23,16 +24,12 @@ evaluation_stats as (
         sum(case when bet_result = 'win' then 1 else 0 end) as total_wins,
         sum(case when bet_result = 'loss' then 1 else 0 end) as total_losses,
         sum(case when clv_result = 'beat_close' then 1 else 0 end) as beat_close_count,
-        round(
-            safe_divide(
-                sum(case when clv_result = 'beat_close' then 1 else 0 end),
-                count(*)
-            ),
-            4
-        ) as beat_close_pct
+        countif(clv_result is not null) as evaluated_clv_suggestions,
+        safe_divide(
+            sum(case when clv_result = 'beat_close' then 1 else 0 end),
+            countif(clv_result is not null)
+        ) as beat_close_rate
     from {{ ref('fact_bet_evaluation') }}
-    where game_date between current_date("America/New_York")
-                        and date_add(current_date("America/New_York"), interval 1 day)
 ),
 
 market_stats as (
@@ -40,6 +37,18 @@ market_stats as (
         count(distinct event_id) as active_games,
         count(distinct bookmaker_title) as bookmakers_tracked
     from current_market
+),
+
+freshness as (
+    select
+        max(last_update) as odds_last_update
+    from {{ ref('agg_latest_real_odds_by_game') }}
+),
+
+score_freshness as (
+    select
+        max(score_last_update) as score_last_update
+    from {{ ref('dim_event_state') }}
 )
 
 select
@@ -47,12 +56,23 @@ select
     m.bookmakers_tracked,
     s.total_suggestions,
     s.high_confidence_suggestions,
-    round(s.avg_expected_value, 4) as avg_expected_value,
-    round(s.avg_edge, 4) as avg_edge,
+    round(s.avg_heuristic_expected_value, 4) as avg_heuristic_expected_value,
+    round(s.avg_heuristic_edge, 4) as avg_heuristic_edge,
+    -- Legacy aliases remain available while scorecards are relabeled in Looker.
+    round(s.avg_heuristic_expected_value, 4) as avg_expected_value,
+    round(s.avg_heuristic_edge, 4) as avg_edge,
+    'Heuristic expected value, not a predictive model' as expected_value_metric_label,
     e.total_wins,
     e.total_losses,
     e.beat_close_count,
-    e.beat_close_pct
+    e.evaluated_clv_suggestions,
+    round(e.beat_close_rate, 4) as beat_close_rate,
+    round(e.beat_close_rate * 100, 2) as beat_close_pct,
+    f.odds_last_update,
+    sf.score_last_update,
+    s.suggestions_last_update
 from market_stats m
 cross join suggestion_stats s
 cross join evaluation_stats e
+cross join freshness f
+cross join score_freshness sf

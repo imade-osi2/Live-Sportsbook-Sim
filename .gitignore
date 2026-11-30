@@ -32,6 +32,7 @@ __pycache__/
 
 # Ignore local settings
 *.local
+dbt/.user.yml
 
 # Allow example env files
 !.env.example
@@ -49,4 +50,3 @@ override.tf.json
 
 # Ignore VS Code settings (optional, if you don't want to share them)
 .vscode/
-

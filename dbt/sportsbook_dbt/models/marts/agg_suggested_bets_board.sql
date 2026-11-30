@@ -4,8 +4,20 @@
     cluster_by=["event_id", "bookmaker_title", "market_key", "confidence_tier"]
 ) }}
 
+with latest_suggestions as (
+    select
+        *,
+        row_number() over (
+            partition by event_id, bookmaker_title, market_key, outcome_name, cast(point as string)
+            order by last_update desc, suggestion_id desc
+        ) as rn
+    from {{ ref('fact_bet_suggestions') }}
+)
+
 select
+    suggestion_id,
     event_id,
+    commence_time,
     game_date,
     commence_time_et,
     matchup,
@@ -16,14 +28,20 @@ select
     price,
     point,
     round(implied_probability, 4) as implied_probability,
+    round(heuristic_estimated_fair_probability, 4) as heuristic_estimated_fair_probability,
+    round(heuristic_edge, 4) as heuristic_edge,
+    round(heuristic_expected_value, 4) as heuristic_expected_value,
+    -- Legacy aliases are retained while the existing Looker fields are remapped.
     round(estimated_fair_probability, 4) as estimated_fair_probability,
     round(edge, 4) as edge,
     round(expected_value, 4) as expected_value,
+    methodology_label,
     confidence_tier,
     rationale,
     last_update
-from {{ ref('fact_bet_suggestions') }}
-where confidence_tier in ('high', 'medium')
+from latest_suggestions
+where rn = 1
+  and confidence_tier in ('high', 'medium')
   and game_state in ('pregame', 'live')
-  and game_date between current_date("America/New_York")
-                    and date_add(current_date("America/New_York"), interval 1 day)
+  and commence_time >= current_timestamp()
+  and commence_time < timestamp_add(current_timestamp(), interval 7 day)
