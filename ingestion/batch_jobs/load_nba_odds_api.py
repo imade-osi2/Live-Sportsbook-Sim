@@ -24,7 +24,7 @@ def request_json(url: str, params: dict) -> list | dict:
     last_cost = response.headers.get("x-requests-last")
 
     print(
-        f"Request ok | remaining={remaining} used={used} last_cost={last_cost} url={response.url}"
+        f"Request ok | remaining={remaining} used={used} last_cost={last_cost} endpoint={url}"
     )
 
     return response.json()
