@@ -25,11 +25,6 @@ select
     end as data_freshness_timestamp
 from {{ ref('agg_live_market_board') }}
 where
-    (
-        game_state = 'live'
-        and odds_last_update >= timestamp_sub(current_timestamp(), interval 6 hour)
-    )
-    or (
-        game_state = 'final'
-        and game_date = current_date("America/New_York")
-    )
+    game_state = 'live'
+    and score_last_update >= timestamp_sub(current_timestamp(), interval 30 minute)
+    and odds_last_update >= timestamp_sub(current_timestamp(), interval 30 minute)
