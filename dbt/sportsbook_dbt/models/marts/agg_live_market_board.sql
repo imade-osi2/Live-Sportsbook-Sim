@@ -27,6 +27,9 @@ select
     e.away_team,
     e.matchup,
     e.game_state,
+    e.score_data_status,
+    e.odds_data_status,
+    e.data_quality_status,
     e.home_score,
     e.away_score,
     e.completed,
@@ -36,5 +39,5 @@ select
     h.price as latest_h2h_price,
     h.last_update as odds_last_update
 from {{ ref('dim_event_state') }} e
-inner join latest_h2h h
+left join latest_h2h h
     on e.event_id = h.event_id

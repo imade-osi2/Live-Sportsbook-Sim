@@ -18,6 +18,9 @@ select
     completed,
     score_last_update,
     odds_last_update,
+    score_data_status,
+    odds_data_status,
+    data_quality_status,
     case
         when score_last_update is null then odds_last_update
         when odds_last_update is null then score_last_update
@@ -25,6 +28,4 @@ select
     end as data_freshness_timestamp
 from {{ ref('agg_live_market_board') }}
 where
-    game_state = 'live'
-    and score_last_update >= timestamp_sub(current_timestamp(), interval 30 minute)
-    and odds_last_update >= timestamp_sub(current_timestamp(), interval 30 minute)
+    game_state in ('live', 'stale')

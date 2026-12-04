@@ -7,6 +7,8 @@
 with game_states as (
     select
         event_id,
+        commence_time,
+        game_date,
         game_state,
         score_last_update,
         odds_last_update
@@ -15,14 +17,15 @@ with game_states as (
 
 latest_prices as (
     select
-        event_id,
-        commence_time,
-        game_date,
-        commence_time_et,
-        matchup,
+        o.event_id,
+        o.commence_time,
+        o.game_date,
+        o.commence_time_et,
+        o.matchup,
+        g.game_state,
         case
-            when game_date = current_date("America/New_York") then 'today'
-            when game_date = date_add(current_date("America/New_York"), interval 1 day) then 'tomorrow'
+            when o.game_date = current_date("America/New_York") then 'today'
+            when o.game_date = date_add(current_date("America/New_York"), interval 1 day) then 'tomorrow'
             else 'upcoming'
         end as slate_bucket,
         market_key,
@@ -35,9 +38,10 @@ latest_prices as (
             when price < 0 then abs(price) / (abs(price) + 100.0)
             else 100.0 / (price + 100.0)
         end as implied_prob
-    from {{ ref('agg_latest_real_odds_by_game') }}
-    where commence_time >= current_timestamp()
-      and commence_time < timestamp_add(current_timestamp(), interval 7 day)
+    from {{ ref('agg_latest_real_odds_by_game') }} o
+    inner join game_states g
+        on o.event_id = g.event_id
+    where {{ dashboard_event_window('g') }}
 ),
 
 ranked as (
@@ -61,6 +65,7 @@ best_prices as (
         game_date,
         commence_time_et,
         matchup,
+        game_state,
         slate_bucket,
         market_key,
         outcome_name,
@@ -93,8 +98,8 @@ select
     b.game_date,
     b.commence_time_et,
     b.matchup,
+    b.game_state,
     b.slate_bucket,
-    g.game_state,
     b.market_key,
     b.outcome_name,
     b.best_bookmaker,

@@ -71,3 +71,69 @@ select
     evaluated_suggestions,
     closing_data_freshness_timestamp
 from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_clv_kpis`;
+
+-- 7. The market-mix chart and Games Tracked KPI must use the same canonical event set.
+select
+    game_state,
+    game_count,
+    latest_odds_update
+from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_live_vs_pregame_market_mix`
+order by game_state;
+
+select
+    active_games,
+    bookmakers_tracked,
+    odds_last_update,
+    score_last_update
+from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_platform_kpis`;
+
+-- 8. Surface live rows whose score or odds feed is outside the 30-minute freshness window.
+select
+    event_id,
+    matchup,
+    game_state,
+    score_last_update,
+    odds_last_update
+from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_live_game_metrics`
+where data_quality_status != 'fresh';
+
+-- 9. The active price-watch table must not include historical or final events.
+select
+    event_id,
+    current_game_state,
+    commence_time
+from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_live_pregame_price_watch`
+where current_game_state not in ('pregame', 'live', 'stale');
+
+-- 10. Surface coverage gaps and odds records that have no canonical event record.
+with source_events as (
+    select distinct event_id, commence_time
+    from `de26-live-sportsbook-sim.de26_sportsbook_analytics.raw_nba_events_api`
+),
+priced_events as (
+    select distinct event_id
+    from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_latest_real_odds_by_game`
+)
+select
+    date(s.commence_time, 'America/New_York') as game_date_et,
+    count(*) as source_event_count,
+    countif(p.event_id is not null) as events_with_odds
+from source_events s
+left join priced_events p
+    using (event_id)
+where s.commence_time >= timestamp(current_date('America/New_York'), 'America/New_York')
+group by 1
+order by 1;
+
+select
+    o.event_id,
+    any_value(o.matchup) as matchup,
+    any_value(o.commence_time) as commence_time
+from `de26-live-sportsbook-sim.de26_sportsbook_analytics.agg_latest_real_odds_by_game` o
+left join `de26-live-sportsbook-sim.de26_sportsbook_analytics.dim_event_state` s
+    using (event_id)
+where o.commence_time >= timestamp(current_date('America/New_York'), 'America/New_York')
+  and o.commence_time < timestamp_add(current_timestamp(), interval 7 day)
+  and s.event_id is null
+group by o.event_id
+order by commence_time;

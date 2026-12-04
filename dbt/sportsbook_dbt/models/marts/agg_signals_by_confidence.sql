@@ -6,9 +6,7 @@ select
     count(distinct suggestion_id) as signal_count,
     max(last_update) as data_freshness_timestamp
 from {{ ref('agg_suggested_bets_board') }}
-where game_state in ('pregame', 'live')
-  and commence_time >= current_timestamp()
-  and commence_time < timestamp_add(current_timestamp(), interval 7 day)
+where game_state in ('pregame', 'live', 'stale')
 group by 1, 2
 order by
     case confidence_tier

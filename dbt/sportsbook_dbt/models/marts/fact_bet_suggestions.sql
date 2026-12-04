@@ -118,6 +118,4 @@ select
     end as rationale
 from scored
 where heuristic_expected_value > 0
-  and commence_time >= current_timestamp()
-  and commence_time < timestamp_add(current_timestamp(), interval 7 day)
-  and game_state in ('pregame', 'live')
+  and {{ dashboard_event_window('scored', false) }}

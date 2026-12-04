@@ -12,6 +12,16 @@ with latest_suggestions as (
             order by last_update desc, suggestion_id desc
         ) as rn
     from {{ ref('fact_bet_suggestions') }}
+),
+
+current_suggestions as (
+    select
+        s.* except (game_state),
+        e.game_state
+    from latest_suggestions s
+    inner join {{ ref('dim_event_state') }} e
+        on s.event_id = e.event_id
+    where {{ dashboard_event_window('e', false) }}
 )
 
 select
@@ -39,9 +49,7 @@ select
     confidence_tier,
     rationale,
     last_update
-from latest_suggestions
+from current_suggestions
 where rn = 1
   and confidence_tier in ('high', 'medium')
-  and game_state in ('pregame', 'live')
-  and commence_time >= current_timestamp()
-  and commence_time < timestamp_add(current_timestamp(), interval 7 day)
+  and game_state in ('pregame', 'live', 'stale')

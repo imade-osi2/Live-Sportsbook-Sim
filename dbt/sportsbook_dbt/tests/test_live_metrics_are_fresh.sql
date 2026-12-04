@@ -2,9 +2,7 @@ select
     event_id,
     matchup,
     game_state,
-    score_last_update,
-    odds_last_update
+    data_quality_status
 from {{ ref('agg_live_game_metrics') }}
-where game_state != 'live'
-   or score_last_update < timestamp_sub(current_timestamp(), interval 30 minute)
-   or odds_last_update < timestamp_sub(current_timestamp(), interval 30 minute)
+where game_state not in ('live', 'stale')
+   or data_quality_status is null

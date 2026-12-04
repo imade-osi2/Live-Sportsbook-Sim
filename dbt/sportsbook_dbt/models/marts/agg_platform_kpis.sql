@@ -1,10 +1,21 @@
 {{ config(materialized='table') }}
 
-with current_market as (
-    select *
-    from {{ ref('agg_latest_real_odds_by_game') }}
-    where commence_time >= current_timestamp()
-      and commence_time < timestamp_add(current_timestamp(), interval 7 day)
+with eligible_events as (
+    select
+        event_id,
+        game_state,
+        game_date,
+        commence_time,
+        score_last_update
+    from {{ ref('dim_event_state') }} s
+    where {{ dashboard_event_window('s') }}
+),
+
+current_market as (
+    select o.*
+    from {{ ref('agg_latest_real_odds_by_game') }} o
+    inner join eligible_events e
+        on o.event_id = e.event_id
 ),
 
 suggestion_stats as (
@@ -14,9 +25,9 @@ suggestion_stats as (
         avg(heuristic_edge) as avg_heuristic_edge,
         sum(case when confidence_tier = 'high' then 1 else 0 end) as high_confidence_suggestions,
         max(last_update) as suggestions_last_update
-    from {{ ref('agg_suggested_bets_board') }}
-    where commence_time >= current_timestamp()
-      and commence_time < timestamp_add(current_timestamp(), interval 7 day)
+    from {{ ref('agg_suggested_bets_board') }} s
+    inner join eligible_events e
+        on s.event_id = e.event_id
 ),
 
 evaluation_stats as (
@@ -34,9 +45,15 @@ evaluation_stats as (
 
 market_stats as (
     select
-        count(distinct event_id) as active_games,
-        count(distinct bookmaker_title) as bookmakers_tracked
+        count(distinct event_id) as active_games
     from current_market
+),
+
+bookmaker_stats as (
+    select
+        count(distinct bookmaker_title) as bookmakers_tracked
+    from {{ ref('agg_latest_real_odds_by_game') }} o
+    where {{ dashboard_source_window('o') }}
 ),
 
 freshness as (
@@ -47,13 +64,13 @@ freshness as (
 
 score_freshness as (
     select
-        max(score_last_update) as score_last_update
-    from {{ ref('dim_event_state') }}
+        max(e.score_last_update) as score_last_update
+    from eligible_events e
 )
 
 select
     m.active_games,
-    m.bookmakers_tracked,
+    b.bookmakers_tracked,
     s.total_suggestions,
     s.high_confidence_suggestions,
     round(s.avg_heuristic_expected_value, 4) as avg_heuristic_expected_value,
@@ -72,6 +89,7 @@ select
     sf.score_last_update,
     s.suggestions_last_update
 from market_stats m
+cross join bookmaker_stats b
 cross join suggestion_stats s
 cross join evaluation_stats e
 cross join freshness f

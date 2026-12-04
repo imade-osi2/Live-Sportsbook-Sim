@@ -9,8 +9,6 @@ select
     max(last_update) as data_freshness_timestamp
 from {{ ref('agg_suggested_bets_board') }}
 where confidence_tier in ('high', 'medium')
-  and game_state in ('pregame', 'live')
-  and commence_time >= current_timestamp()
-  and commence_time < timestamp_add(current_timestamp(), interval 7 day)
+  and game_state in ('pregame', 'live', 'stale')
 group by 1
 order by opportunity_count desc, avg_heuristic_expected_value desc
