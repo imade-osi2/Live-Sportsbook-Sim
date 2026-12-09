@@ -228,7 +228,8 @@ QUERY_TEMPLATES = {
               worst_bookmaker,
               worst_price,
               price_gap,
-              implied_prob_gap_pp
+              implied_prob_gap_pp,
+              data_freshness_timestamp
             FROM `{DATASET}.agg_best_price_by_outcome`
             ORDER BY implied_prob_gap_pp DESC, price_gap DESC
             LIMIT {RESULT_LIMIT}
