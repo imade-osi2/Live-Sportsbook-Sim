@@ -7,6 +7,7 @@
 with ranked as (
     select
         o.event_id,
+        o.commence_time,
         date(o.commence_time, "America/New_York") as game_date,
         datetime(o.commence_time, "America/New_York") as commence_time_et,
         concat(o.away_team, ' vs ', o.home_team) as matchup,
@@ -27,6 +28,7 @@ with ranked as (
 
 select
     event_id,
+    commence_time,
     game_date,
     commence_time_et,
     matchup,
