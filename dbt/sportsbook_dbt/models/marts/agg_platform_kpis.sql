@@ -59,7 +59,8 @@ bookmaker_stats as (
 freshness as (
     select
         max(last_update) as odds_last_update
-    from {{ ref('agg_latest_real_odds_by_game') }}
+    from {{ ref('agg_latest_real_odds_by_game') }} o
+    where {{ dashboard_source_window('o') }}
 ),
 
 score_freshness as (
