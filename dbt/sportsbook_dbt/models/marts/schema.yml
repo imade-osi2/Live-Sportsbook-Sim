@@ -43,3 +43,13 @@ models:
           - accepted_values:
               arguments:
                 values: ['pending_final', 'evaluated', 'not_scored_market']
+
+  - name: agg_live_vs_pregame_market_mix
+    description: Chart-ready counts of current games by canonical game state.
+    columns:
+      - name: game_state
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pregame', 'live', 'final', 'stale', 'historical']
