@@ -264,7 +264,7 @@ QUERY_TEMPLATES = {
         "label": "Live games",
         "prompt": "Show live games and scores",
         "empty": "No live game rows were found. Live metrics depend on fresh score and odds refreshes.",
-        "summary": "These are the latest live or final game metrics available.",
+        "summary": "These are the latest verified live game metrics available.",
         "sql": f"""
             SELECT
               game_date,
@@ -275,7 +275,8 @@ QUERY_TEMPLATES = {
               latest_h2h_price,
               home_score,
               away_score,
-              odds_last_update
+              odds_last_update,
+              data_freshness_timestamp
             FROM `{DATASET}.agg_live_game_metrics`
             ORDER BY odds_last_update DESC
             LIMIT {RESULT_LIMIT}
