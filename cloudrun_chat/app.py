@@ -293,7 +293,8 @@ QUERY_TEMPLATES = {
               bookmaker_title,
               opportunity_count,
               avg_expected_value,
-              avg_edge
+              avg_edge,
+              data_freshness_timestamp
             FROM `{DATASET}.agg_bookmaker_edge_opportunities`
             ORDER BY opportunity_count DESC, avg_expected_value DESC
             LIMIT {RESULT_LIMIT}
